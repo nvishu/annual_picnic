@@ -1,11 +1,51 @@
-// EDIT THIS FILE to change any text or dropdown option. No other code needs touching.
+/* ============================================================
+   Event configuration
+   Used by both the browser and the Node.js server.
+   ============================================================ */
+
 const CONFIG = {
-  event:   { name: 'Engie Annual Picnic', date: '', venue: '' },   // fill date / venue to show them in the header
-  routes:  ['North', 'South'],
-  pickups: ['Pickup Point 1','Pickup Point 2','Pickup Point 3','Pickup Point 4','Pickup Point 5',
-            'Pickup Point 6','Pickup Point 7','Pickup Point 8','Pickup Point 9','Pickup Point 10'],
-  food:    ['Veg', 'Non-Veg'],
-  gender:  ['Male', 'Female', 'Other'],
-  extra1:  { label: 'Shift',       options: ['Morning', 'General', 'Evening', 'Night'] },
-  extra2:  { label: 'Travel Days', options: ['Mon – Fri', 'Mon – Sat'] }
+  event: {
+    name: 'Engie Annual Picnic',
+    date: 'Date to be announced',
+    venue: 'Green Meadows Lawns, Pune'
+  },
+
+  routes: ['North', 'South'],
+
+  pickupsByRoute: {
+    North: [
+      'Tech Park — Gate 1',
+      'Tech Park — Gate 3',
+      'City Mall Circle',
+      'Riverside Junction',
+      'Airport Road Metro'
+    ],
+
+    South: [
+      'Greenfield Society',
+      'Lakeview Chowk',
+      'Central Station',
+      'South Stop 4 — update this location',
+      'South Stop 5 — update this location'
+    ]
+  },
+
+  food: ['Veg', 'Non-Veg'],
+
+  gender: ['Male', 'Female', 'Other'],
+
+  extra1: {
+    label: 'Shift',
+    options: ['Morning', 'General', 'Evening', 'Night']
+  },
+
+  extra2: {
+    label: 'Travel Days',
+    options: ['Mon – Fri', 'Mon – Sat']
+  }
 };
+
+/* Makes the same configuration available to server.js. */
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = CONFIG;
+}
