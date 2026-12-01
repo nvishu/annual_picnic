@@ -1,80 +1,594 @@
-const $ = id => document.getElementById(id);
-const C = CONFIG;
-const fill = (id, list, ph) => $(id).innerHTML = `<option value="" disabled selected>${ph}</option>` + list.map(o => `<option>${o}</option>`).join('');
-fill('gender', C.gender, 'Select gender'); fill('route', C.routes, 'Select route'); fill('pickup', C.pickups, 'Select pickup point');
-fill('food', C.food, 'Select food'); fill('shift', C.extra1.options, 'Select ' + C.extra1.label.toLowerCase()); fill('days', C.extra2.options, 'Select ' + C.extra2.label.toLowerCase());
-$('l1').textContent = $('h1').textContent = C.extra1.label; $('l2').textContent = $('h2').textContent = C.extra2.label;
-document.title = C.event.name + ' · Registration';
-$('meta').innerHTML = [C.event.date, C.event.venue].filter(Boolean).map(t => `<span>${t}</span>`).join('');
+/* ============================================================
+   ENGIE Annual Picnic — app.js
+   ============================================================ */
 
-const IDS = ['empId','name','mobile','gender','route','pickup','food','shift','days'];
-let data = [], filter = 'All';
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const hue = s => [...s].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360;
+(() => {
+  'use strict';
 
-function toast(t, err) { const e = $('toast'); e.textContent = t; e.className = 'toast show' + (err ? ' err' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => e.className = 'toast', 3600); }
+  const $ = id => document.getElementById(id);
+  const C = CONFIG;
 
-function countUp(el, to) { const from = +el.textContent || 0, t0 = performance.now();
-  (function step(t) { const p = Math.min((t - t0) / 700, 1); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); })(t0); }
+  const IDS = [
+    'empId',
+    'name',
+    'mobile',
+    'gender',
+    'route',
+    'pickup',
+    'food',
+    'shift',
+    'days'
+  ];
 
-function stats() {
-  const items = [['Total registered', data.length, '#007acd'], [C.routes[0] + ' route', data.filter(r => r.route === C.routes[0]).length, '#00aaff'],
-    [C.routes[1] + ' route', data.filter(r => r.route === C.routes[1]).length, '#ffb938'], [C.food[0] + ' meals', data.filter(r => r.food === C.food[0]).length, '#23d2b5'],
-    [C.food[1] + ' meals', data.filter(r => r.food === C.food[1]).length, '#e0334c']];
-  if (!$('stats').children.length) $('stats').innerHTML = items.map(i => `<div class="stat" style="--c:${i[2]}"><b>0</b><span>${i[0]}</span></div>`).join('');
-  [...$('stats').children].forEach((el, i) => countUp(el.firstChild, items[i][1]));
-}
+  let data = [];
+  let filter = 'All';
 
-function render(newId) {
-  const q = $('search').value.toLowerCase();
-  const list = data.filter(r => (filter === 'All' || r.route === filter) && Object.values(r).join(' ').toLowerCase().includes(q));
-  $('count').textContent = data.length; $('empty').style.display = list.length ? 'none' : 'block';
-  $('rows').innerHTML = list.map((r, i) => `<tr class="${r.empId === newId ? 'new' : ''}"><td>${i + 1}</td>
-    <td><div class="emp"><i style="background:hsl(${hue(r.name)} 60% 42%)">${esc(r.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</i><div><b>${esc(r.name)}</b><small>ID ${esc(r.empId)}</small></div></div></td>
-    <td>${esc(r.mobile)}</td><td>${esc(r.gender)}</td><td><span class="tag r${Math.min(C.routes.indexOf(r.route), 1) < 0 ? 0 : C.routes.indexOf(r.route) % 2}">${esc(r.route)}</span></td><td>${esc(r.pickup)}</td>
-    <td><span class="tag f${C.food.indexOf(r.food) % 2 < 0 ? 0 : C.food.indexOf(r.food) % 2}">${esc(r.food)}</span></td><td>${esc(r.shift)}</td><td>${esc(r.days)}</td><td>${esc(r.time)}</td></tr>`).join('');
-}
-async function load(newId) { try { data = await (await fetch('/api/registrations')).json(); stats(); render(newId); } catch { toast('Cannot reach the server. Run: node server.js', true); } }
+  /* ---------------- Safe text helpers ---------------- */
 
-$('chips').innerHTML = ['All', ...C.routes].map(n => `<button type="button" class="chip${n === 'All' ? ' on' : ''}">${n}</button>`).join('');
-$('chips').onclick = e => { if (!e.target.classList.contains('chip')) return; filter = e.target.textContent;
-  [...$('chips').children].forEach(c => c.classList.toggle('on', c === e.target)); render(); };
-$('search').oninput = () => render();
-$('mobile').oninput = e => e.target.value = e.target.value.replace(/\D/g, '');
-IDS.forEach(i => $(i).addEventListener('input', () => $(i).classList.remove('bad')));
+  const esc = value =>
+    String(value).replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[char]));
 
-$('export').onclick = () => { const q = s => '"' + String(s).replace(/"/g, '""') + '"';
-  const rows = [['Registered at','Emp ID','Name','Mobile','Gender','Route','Pickup','Food',C.extra1.label,C.extra2.label], ...data.map(r => [r.time, r.empId, r.name, r.mobile, r.gender, r.route, r.pickup, r.food, r.shift, r.days])];
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' }));
-  a.download = 'engie-picnic-registrations.csv'; a.click(); toast('CSV downloaded.'); };
+  const initials = name =>
+    String(name)
+      .trim()
+      .split(/\s+/)
+      .map(word => word[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || '?';
 
-// ripple on every button
-document.addEventListener('click', e => { const b = e.target.closest('.btn'); if (!b) return; const r = b.getBoundingClientRect(), s = document.createElement('span'), d = Math.max(r.width, r.height);
-  s.className = 'ripple'; s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`; b.appendChild(s); setTimeout(() => s.remove(), 600); });
+  const hue = value =>
+    [...String(value)].reduce(
+      (total, char) => total + char.charCodeAt(0) * 7,
+      0
+    ) % 360;
 
-// confetti
-function confetti(x, y) { const cv = $('fx'), g = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight;
-  const cols = ['#007acd','#00aaff','#23d2b5','#ffb938','#ff6b81'];
-  const ps = Array.from({ length: 110 }, () => ({ x, y, vx: (Math.random() - .5) * 16, vy: Math.random() * -15 - 3, s: Math.random() * 7 + 4, r: Math.random() * 6, c: cols[Math.random() * 5 | 0] }));
-  (function tick() { g.clearRect(0, 0, cv.width, cv.height); let alive = 0;
-    ps.forEach(p => { p.vy += .45; p.x += p.vx; p.y += p.vy; p.r += .2; if (p.y < cv.height) alive++; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore(); });
-    if (alive) requestAnimationFrame(tick); else g.clearRect(0, 0, cv.width, cv.height); })(); }
+  function toast(message, isError = false) {
+    const element = $('toast');
 
-const btn = $('submit');
-$('form').addEventListener('submit', async e => {
-  e.preventDefault(); const msg = $('msg'); msg.textContent = '';
-  const v = {}; const bad = IDS.filter(i => { v[i] = $(i).value.trim(); return !v[i]; });
-  if (bad.length) { bad.forEach(i => $(i).classList.add('bad')); msg.textContent = 'Please fill in every field.'; return; }
-  if (!/^[6-9]\d{9}$/.test(v.mobile)) { $('mobile').classList.add('bad'); msg.textContent = 'Enter a valid 10-digit mobile number.'; return; }
-  if (data.some(r => r.empId.toLowerCase() === v.empId.toLowerCase())) { $('empId').classList.add('bad'); msg.textContent = `Employee ID ${v.empId} is already registered.`; return; }
-  btn.disabled = true; btn.classList.add('loading');
-  try {
-    const res = await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
-    const j = await res.json(); btn.classList.remove('loading');
-    if (!res.ok) { msg.textContent = j.error; btn.disabled = false; return; }
-    const r = btn.getBoundingClientRect(); btn.classList.add('done'); confetti(r.left + r.width / 2, r.top); toast("You're in! Your seat is confirmed.");
-    await load(v.empId); $('form').reset();
-    setTimeout(() => { btn.classList.remove('done'); btn.disabled = false; }, 2200);
-  } catch { btn.classList.remove('loading'); btn.disabled = false; msg.textContent = 'Server not reachable. Start it with: node server.js'; }
-});
-load();
+    element.textContent = message;
+    element.className = 'toast show' + (isError ? ' err' : '');
+
+    clearTimeout(toast.timer);
+
+    toast.timer = setTimeout(() => {
+      element.className = 'toast';
+    }, 4000);
+  }
+
+  /* ---------------- Dropdowns ---------------- */
+
+  function fill(id, options, placeholder) {
+    const select = $(id);
+
+    select.replaceChildren();
+
+    const first = document.createElement('option');
+    first.value = '';
+    first.textContent = placeholder;
+    first.disabled = true;
+    first.selected = true;
+    select.appendChild(first);
+
+    options.forEach(value => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    });
+  }
+
+  fill('gender', C.gender, 'Select gender');
+  fill('route', C.routes, 'Select route');
+  fill('food', C.food, 'Select food');
+
+  fill(
+    'shift',
+    C.extra1.options,
+    'Select ' + C.extra1.label.toLowerCase()
+  );
+
+  fill(
+    'days',
+    C.extra2.options,
+    'Select ' + C.extra2.label.toLowerCase()
+  );
+
+  function updatePickupOptions() {
+    const route = $('route').value;
+    const options = C.pickupsByRoute[route] || [];
+    const pickup = $('pickup');
+
+    fill(
+      'pickup',
+      options,
+      route ? 'Select pickup point' : 'Select a route first'
+    );
+
+    pickup.disabled = options.length === 0;
+    pickup.closest('.input').classList.remove('bad');
+
+    updateProgress();
+  }
+
+  $('route').addEventListener('change', updatePickupOptions);
+
+  $('l1').textContent = C.extra1.label;
+  $('h1').textContent = C.extra1.label;
+
+  $('l2').textContent = C.extra2.label;
+  $('h2').textContent = C.extra2.label;
+
+  document.title = C.event.name + ' · Registration';
+
+  /* ---------------- Hero information ---------------- */
+
+  const metaBits = [];
+
+  if (C.event.date) {
+    metaBits.push(
+      `<span>
+        <svg class="ico" viewBox="0 0 24 24">
+          <use href="#i-calendar"></use>
+        </svg>
+        ${esc(C.event.date)}
+      </span>`
+    );
+  }
+
+  if (C.event.venue) {
+    metaBits.push(
+      `<span>
+        <svg class="ico" viewBox="0 0 24 24">
+          <use href="#i-pin"></use>
+        </svg>
+        ${esc(C.event.venue)}
+      </span>`
+    );
+  }
+
+  metaBits.push(
+    `<span>
+      <svg class="ico" viewBox="0 0 24 24">
+        <use href="#i-bus"></use>
+      </svg>
+      ${esc(C.routes.join(' · '))} routes
+    </span>`
+  );
+
+  $('meta').innerHTML = metaBits.join('');
+  $('passDate').textContent = C.event.date || 'TBA';
+  $('passRoutes').textContent = C.routes.join(' · ');
+
+  /*
+   * The original "next seat" is only a registration count,
+   * not an actual allocated seat. Avoid presenting it as one.
+   */
+  $('passSeat').textContent = 'Not assigned';
+
+  /* ---------------- Progress ---------------- */
+
+  function updateProgress() {
+    const completed = IDS.filter(id => $(id).value.trim()).length;
+
+    $('progLabel').textContent =
+      `${completed} of ${IDS.length} complete`;
+
+    $('progBar').style.width =
+      `${(completed / IDS.length) * 100}%`;
+  }
+
+  IDS.forEach(id => {
+    const element = $(id);
+
+    const clearError = () => {
+      element.closest('.input').classList.remove('bad');
+      element.removeAttribute('aria-invalid');
+      updateProgress();
+    };
+
+    element.addEventListener('input', clearError);
+    element.addEventListener('change', clearError);
+  });
+
+  $('mobile').addEventListener('input', event => {
+    event.target.value = event.target.value.replace(/\D/g, '');
+  });
+
+  updatePickupOptions();
+
+  /* ---------------- Statistics ---------------- */
+
+  const STAT_COLORS = [
+    '#22d3ee',
+    '#4f8cff',
+    '#ffc247',
+    '#34d399',
+    '#ff6b81',
+    '#8b7cff'
+  ];
+
+  function stats() {
+    const items = [
+      { label: 'Total registered', value: data.length },
+      ...C.routes.map(route => ({
+        label: `${route} route`,
+        value: data.filter(row => row.route === route).length
+      })),
+      ...C.food.map(food => ({
+        label: `${food} meals`,
+        value: data.filter(row => row.food === food).length
+      }))
+    ];
+
+    $('stats').innerHTML = items.map((item, index) => `
+      <div
+        class="stat"
+        style="--c:${STAT_COLORS[index % STAT_COLORS.length]}"
+      >
+        <b>${item.value}</b>
+        <span>${esc(item.label)}</span>
+      </div>
+    `).join('');
+  }
+
+  /* ---------------- Registration table ---------------- */
+
+  function render(newId) {
+    const query = $('search').value.trim().toLowerCase();
+
+    const list = data.filter(row => {
+      const matchesRoute = filter === 'All' || row.route === filter;
+      const matchesSearch = Object.values(row)
+        .join(' ')
+        .toLowerCase()
+        .includes(query);
+
+      return matchesRoute && matchesSearch;
+    });
+
+    $('count').textContent = data.length;
+    $('empty').style.display = list.length ? 'none' : 'flex';
+
+    const emptyTitle = $('empty').querySelector('b');
+    const emptyDescription = $('empty').querySelector('span');
+
+    if (data.length === 0) {
+      emptyTitle.textContent = 'No registrations yet';
+      emptyDescription.textContent =
+        'Be the first one in — new entries appear here after registration.';
+    } else {
+      emptyTitle.textContent = 'No matching registrations';
+      emptyDescription.textContent =
+        'Try another search term or route filter.';
+    }
+
+    $('rows').innerHTML = list.map((row, index) => {
+      const routeIndex =
+        Math.max(0, C.routes.indexOf(row.route)) % 3;
+
+      const foodIndex =
+        Math.max(0, C.food.indexOf(row.food)) % 2;
+
+      return `
+        <tr class="${row.empId === newId ? 'new' : ''}">
+          <td class="num">${index + 1}</td>
+
+          <td>
+            <div class="emp">
+              <i style="background:hsl(${hue(row.name)} 62% 44%)">
+                ${esc(initials(row.name))}
+              </i>
+              <div>
+                <b>${esc(row.name)}</b>
+                <small>ID ${esc(row.empId)}</small>
+              </div>
+            </div>
+          </td>
+
+          <td>${esc(row.mobile)}</td>
+          <td>${esc(row.gender)}</td>
+          <td>
+            <span class="tag r${routeIndex}">
+              ${esc(row.route)}
+            </span>
+          </td>
+          <td>${esc(row.pickup)}</td>
+          <td>
+            <span class="tag f${foodIndex}">
+              ${esc(row.food)}
+            </span>
+          </td>
+          <td>${esc(row.shift)}</td>
+          <td>${esc(row.days)}</td>
+          <td class="num">${esc(row.time)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  /* ---------------- Load data ---------------- */
+
+  async function load(newId) {
+    try {
+      const response = await fetch('/api/registrations', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+
+      if (!response.ok) {
+        throw new Error('Unable to load registrations.');
+      }
+
+      const result = await response.json();
+
+      if (!Array.isArray(result)) {
+        throw new Error('Unexpected server response.');
+      }
+
+      data = result;
+
+      stats();
+      render(newId);
+
+      $('passCount').textContent =
+        `${data.length} employee${data.length === 1 ? '' : 's'} registered`;
+
+      return true;
+    } catch {
+      toast(
+        'Cannot load registrations. Check that the Node server is running.',
+        true
+      );
+
+      return false;
+    }
+  }
+
+  /* ---------------- Filters ---------------- */
+
+  $('chips').replaceChildren();
+
+  ['All', ...C.routes].forEach(name => {
+    const button = document.createElement('button');
+
+    button.type = 'button';
+    button.className = 'chip' + (name === 'All' ? ' on' : '');
+    button.textContent = name;
+    button.setAttribute('aria-pressed', String(name === 'All'));
+
+    $('chips').appendChild(button);
+  });
+
+  $('chips').addEventListener('click', event => {
+    const chip = event.target.closest('.chip');
+
+    if (!chip) return;
+
+    filter = chip.textContent;
+
+    [...$('chips').children].forEach(button => {
+      const selected = button === chip;
+
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+
+    render();
+  });
+
+  $('search').addEventListener('input', () => render());
+
+  /* ---------------- CSV export ---------------- */
+
+  function safeExportCell(value) {
+    let text = String(value ?? '');
+
+    /*
+     * Also protect exports containing older records that may
+     * have been saved before server-side validation existed.
+     */
+    if (/^[\s]*[=+\-@]/.test(text)) {
+      text = "'" + text;
+    }
+
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
+  $('export').addEventListener('click', () => {
+    const header = [
+      'Registered at',
+      'Emp ID',
+      'Name',
+      'Mobile',
+      'Gender',
+      'Route',
+      'Pickup',
+      'Food',
+      C.extra1.label,
+      C.extra2.label
+    ];
+
+    const rows = [
+      header,
+      ...data.map(row => [
+        row.time,
+        row.empId,
+        row.name,
+        row.mobile,
+        row.gender,
+        row.route,
+        row.pickup,
+        row.food,
+        row.shift,
+        row.days
+      ])
+    ];
+
+    const csv = rows
+      .map(row => row.map(safeExportCell).join(','))
+      .join('\r\n');
+
+    const blob = new Blob(
+      ['\uFEFF', csv],
+      { type: 'text/csv;charset=utf-8' }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = 'engie-picnic-registrations.csv';
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+    toast('CSV downloaded.');
+  });
+
+  /* ---------------- Reveal cards ---------------- */
+
+  const revealElements = document.querySelectorAll('.reveal');
+
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.08 });
+
+    revealElements.forEach(element => observer.observe(element));
+  } else {
+    revealElements.forEach(element => element.classList.add('in'));
+  }
+
+  /* ---------------- Form submission ---------------- */
+
+  const form = $('form');
+  const button = $('submit');
+  const message = $('msg');
+
+  function markBad(id) {
+    const element = $(id);
+
+    element.closest('.input').classList.add('bad');
+    element.setAttribute('aria-invalid', 'true');
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    if (button.disabled) return;
+
+    message.textContent = '';
+
+    const values = {};
+    const missing = [];
+
+    IDS.forEach(id => {
+      values[id] = $(id).value.trim();
+
+      if (!values[id]) {
+        missing.push(id);
+      }
+    });
+
+    if (missing.length) {
+      missing.forEach(markBad);
+
+      message.textContent = 'Please fill in every field.';
+      $(missing[0]).focus();
+      return;
+    }
+
+    if (!/^[6-9]\d{9}$/.test(values.mobile)) {
+      markBad('mobile');
+      message.textContent = 'Enter a valid 10-digit mobile number.';
+      $('mobile').focus();
+      return;
+    }
+
+    const allowedPickups = C.pickupsByRoute[values.route] || [];
+
+    if (!allowedPickups.includes(values.pickup)) {
+      markBad('pickup');
+      message.textContent =
+        'Choose a pickup location for the selected route.';
+      $('pickup').focus();
+      return;
+    }
+
+    button.disabled = true;
+    button.classList.add('loading');
+
+    try {
+      const response = await fetch('/api/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify(values)
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        message.textContent =
+          result.error || `Server error (${response.status}).`;
+
+        if (response.status === 409) {
+          markBad('empId');
+          $('empId').focus();
+        }
+
+        return;
+      }
+
+      button.classList.remove('loading');
+      button.classList.add('done');
+
+      toast('Registration saved successfully.');
+
+      form.reset();
+      IDS.forEach(id => {
+        $(id).closest('.input').classList.remove('bad');
+        $(id).removeAttribute('aria-invalid');
+      });
+
+      updatePickupOptions();
+
+      await load(values.empId);
+    } catch {
+      message.textContent =
+        'Cannot reach the server. Check that it is running before retrying.';
+    } finally {
+      button.classList.remove('loading');
+
+      if (button.classList.contains('done')) {
+        setTimeout(() => {
+          button.classList.remove('done');
+          button.disabled = false;
+        }, 1500);
+      } else {
+        button.disabled = false;
+      }
+    }
+  });
+
+  /* ---------------- Start ---------------- */
+
+  load();
+})();
